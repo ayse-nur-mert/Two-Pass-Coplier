@@ -21,7 +21,7 @@ Bu proje, küçük bir kaynak dilini **elle yazılmış** lexer ve parser ile i�
 ## Çalıştırma
 
 ```bash
-cd /home/ayse/Desktop/nazli
+cd /home/ayse/Desktop/<dosya_adi>
 python3 -m src.main
 ```
 
