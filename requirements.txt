@@ -1,0 +1,2 @@
+# Standart kütüphane yeterli (Python 3.10+)
+# GUI için sistem paketi: sudo apt install python3-tk

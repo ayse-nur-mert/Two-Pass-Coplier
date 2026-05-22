@@ -1,0 +1,57 @@
+# Kaynak Dil — BNF Gramer Tanımı
+# Final Project: Two-Pass Compiler
+
+<program>           ::= <statement_list>
+
+<statement_list>    ::= <statement> <statement_list>
+                      | ε
+
+<statement>         ::= <declaration>
+                      | <assignment>
+                      | <if_statement>
+                      | <while_statement>
+                      | <print_statement>
+                      | <block>
+
+<declaration>       ::= "int" <identifier> ";"
+                      | "float" <identifier> ";"
+
+<assignment>        ::= <identifier> "=" <expression> ";"
+
+<if_statement>      ::= "if" "(" <expression> ")" <block> "else" <block>
+
+<while_statement>   ::= "while" "(" <expression> ")" <block>
+
+<print_statement>   ::= "print" "(" <string_literal> ")" ";"
+
+<block>             ::= "{" <statement_list> "}"
+
+<expression>        ::= <logical_or>
+
+<logical_or>        ::= <logical_and> { "||" <logical_and> }
+
+<logical_and>       ::= <equality> { "&&" <equality> }
+
+<equality>          ::= <relational> { ( "==" | "!=" ) <relational> }
+
+<relational>        ::= <additive> { ( "<" | ">" | "<=" | ">=" ) <additive> }
+
+<additive>          ::= <multiplicative> { ( "+" | "-" ) <multiplicative> }
+
+<multiplicative>    ::= <unary> { ( "*" | "/" ) <unary> }
+
+<unary>             ::= ( "+" | "-" ) <unary>
+                      | <primary>
+
+<primary>           ::= <integer_literal>
+                      | <float_literal>
+                      | <identifier>
+                      | "(" <expression> ")"
+
+<identifier>        ::= letter { letter | digit | "_" }
+
+<integer_literal>   ::= digit { digit }
+
+<float_literal>     ::= digit { digit } "." digit { digit }
+
+<string_literal>    ::= '"' { character } '"'

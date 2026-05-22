@@ -1,0 +1,4 @@
+int a;
+a = 5;
+int b = @invalid;
+float c = 12.34.56;
