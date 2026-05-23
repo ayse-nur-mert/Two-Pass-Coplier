@@ -24,7 +24,7 @@ class SemanticAnalyzer:
 
     def analyze(self, ast: Program | None) -> list[CompilerError]:
         self.errors.clear()
-        self._declared: set[str] = set()
+        self._declared = set()
         if ast:
             for stmt in ast.statements:
                 self._check_stmt(stmt)
@@ -33,17 +33,15 @@ class SemanticAnalyzer:
     def _check_stmt(self, node: ASTNode) -> None:
         if isinstance(node, Decl):
             if node.name in self._declared:
-                self._sem(node.line, f"'{node.name}' bu kapsamda zaten bildirilmiş")
+                self._sem(node.line, f"Variable '{node.name}' is already declared.")
             else:
                 self._declared.add(node.name)
         elif isinstance(node, Assign):
             self._require_var(node.name, node.line)
-            t = self._check_expr(node.expr)
-            # Tip uyumu: float değişkene int atanabilir
+            expr_type = self._check_expr(node.expr)
             sym = self.symbol_table.lookup(node.name)
-            if sym and t:
-                if sym.type_name == "int" and t == "float":
-                    self._sem(node.line, f"'{node.name}' int tipinde; float ifade atanamaz")
+            if sym and expr_type == "float" and sym.type_name == "int":
+                self._sem(node.line, "Cannot assign float value to int variable.")
         elif isinstance(node, If):
             self._check_expr(node.condition, expect_boolish=True)
             for s in node.then_block.statements:
@@ -72,10 +70,10 @@ class SemanticAnalyzer:
             lt = self._check_expr(node.left)
             rt = self._check_expr(node.right)
             if node.op in ("&&", "||", "==", "!=", "<", ">", "<=", ">="):
-                return "int"  # koşul sonucu sayısal kabul
+                return "int"
             if lt and rt:
                 if lt == "string" or rt == "string":
-                    self._sem(node.line, "Aritmetik işlemde string kullanılamaz")
+                    self._sem(node.line, "Cannot use string in arithmetic expression.")
                     return None
                 if lt == "float" or rt == "float":
                     return "float"
@@ -84,7 +82,7 @@ class SemanticAnalyzer:
 
     def _require_var(self, name: str, line: int):
         if name not in self._declared:
-            self._sem(line, f"'{name}' kullanılmadan önce bildirilmemiş")
+            self._sem(line, f"Variable '{name}' is not declared.")
             return None
         return self.symbol_table.lookup(name)
 

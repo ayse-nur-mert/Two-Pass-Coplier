@@ -18,9 +18,10 @@ class SymbolTable:
     symbols: dict[str, Symbol] = field(default_factory=dict)
     _next_offset: int = 0
 
-    def declare(self, name: str, type_name: str, line: int, scope: str = "global") -> Optional[str]:
+    def declare(self, name: str, type_name: str, line: int, scope: str = "global") -> bool:
+        """Register a symbol. Returns False if the name is already declared."""
         if name in self.symbols:
-            return f"'{name}' bu kapsamda zaten bildirilmiş (satır {self.symbols[name].line})"
+            return False
         offset = self._next_offset
         self._next_offset += 4
         self.symbols[name] = Symbol(
@@ -30,7 +31,7 @@ class SymbolTable:
             line=line,
             memory_offset=offset,
         )
-        return None
+        return True
 
     def lookup(self, name: str) -> Optional[Symbol]:
         return self.symbols.get(name)

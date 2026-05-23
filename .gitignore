@@ -1,42 +1,20 @@
-# Bytecode
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
 
-# Virtual environments
+# Sanal ortam
 .venv/
 venv/
-env/
-ENV/
 
-# Test / tooling caches
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-.tox/
-.nox/
-
-# Build / packaging
-build/
-dist/
-*.egg-info/
-*.egg
-submission.zip
-*.zip
-
-# IDE / OS
+# IDE / işletim sistemi
 .idea/
 .vscode/
-*.swp
-*.swo
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Logs and local temp
+# Yerel çıktılar (teslim zip’i, log, export)
+submission.zip
 *.log
-*.tmp
-.cache/
+*.png

@@ -1,2 +1,5 @@
-# Standart kütüphane yeterli (Python 3.10+)
-# GUI için sistem paketi: sudo apt install python3-tk
+# Python 3.10+
+# GUI: Tkinter (Linux: sudo apt install python3-tk)
+
+# PNG export for report screenshots
+Pillow>=10.0.0

@@ -1,28 +1,28 @@
-"""Dark theme constants and ttk styling for the compiler UI."""
+"""Light theme constants and ttk styling for the compiler UI."""
 
 from tkinter import ttk
 
 COLORS = {
-    "bg": "#1e1e1e",
-    "surface": "#252526",
-    "elevated": "#2d2d30",
-    "border": "#3c3c3c",
-    "focus": "#007acc",
-    "text": "#d4d4d4",
-    "muted": "#858585",
-    "accent": "#0e639c",
-    "accent_hover": "#1177bb",
-    "success": "#4ec9b0",
-    "error": "#f14c4c",
-    "error_bg": "#3a1f1f",
-    "shadow": "#181818",
-    "editor_bg": "#1e1e1e",
-    "selection": "#094771",
-    "keyword": "#569cd6",
-    "string": "#ce9178",
-    "number": "#b5cea8",
-    "operator": "#d4d4d4",
-    "table_zebra": "#2a2d2e",
+    "bg": "#f3f3f3",
+    "surface": "#ffffff",
+    "elevated": "#f0f0f0",
+    "border": "#d4d4d4",
+    "focus": "#0078d4",
+    "text": "#1e1e1e",
+    "muted": "#6e6e6e",
+    "accent": "#0078d4",
+    "accent_hover": "#106ebe",
+    "success": "#107c10",
+    "error": "#c42b1c",
+    "error_bg": "#fde7e9",
+    "shadow": "#e0e0e0",
+    "editor_bg": "#ffffff",
+    "selection": "#cce8ff",
+    "keyword": "#0000ff",
+    "string": "#a31515",
+    "number": "#098658",
+    "operator": "#1e1e1e",
+    "table_zebra": "#f7f7f7",
 }
 
 FONTS = {
@@ -47,15 +47,8 @@ def configure_ttk_styles() -> ttk.Style:
     style.configure("TFrame", background=COLORS["bg"])
     style.configure("Card.TFrame", background=COLORS["surface"])
 
-    style.configure(
-        "TPanedwindow",
-        background=COLORS["bg"],
-    )
-    style.configure(
-        "Sash",
-        background=COLORS["border"],
-        sashthickness=6,
-    )
+    style.configure("TPanedwindow", background=COLORS["bg"])
+    style.configure("Sash", background=COLORS["border"], sashthickness=6)
 
     style.configure(
         "TNotebook",
@@ -88,7 +81,7 @@ def configure_ttk_styles() -> ttk.Style:
     style.configure(
         "Treeview.Heading",
         background=COLORS["elevated"],
-        foreground=COLORS["muted"],
+        foreground=COLORS["text"],
         relief="flat",
         font=FONTS["ui_bold"],
     )
@@ -100,6 +93,13 @@ def configure_ttk_styles() -> ttk.Style:
 
     style.configure(
         "Vertical.TScrollbar",
+        background=COLORS["elevated"],
+        troughcolor=COLORS["surface"],
+        borderwidth=0,
+        arrowsize=12,
+    )
+    style.configure(
+        "Horizontal.TScrollbar",
         background=COLORS["elevated"],
         troughcolor=COLORS["surface"],
         borderwidth=0,

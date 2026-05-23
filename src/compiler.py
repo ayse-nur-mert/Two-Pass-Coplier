@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from src.errors import CompilerError
 from src.lexer.lexer import Lexer
-from src.parser.ast import indent_tree
+from src.parser.ast import Program, indent_tree
 from src.parser.parser import Parser
 from src.parser.semantic import SemanticAnalyzer
 
@@ -28,6 +28,7 @@ class ParserResult:
     ast_text: str
     errors: list[CompilerError]
     success: bool
+    ast: Program | None = None
 
 
 def run_parser(lexer: Lexer) -> ParserResult:
@@ -45,7 +46,12 @@ def run_parser(lexer: Lexer) -> ParserResult:
         if ast and not parser.errors
         else "(AST could not be built — fix syntax errors first)"
     )
-    return ParserResult(ast_text=ast_text, errors=errors, success=len(errors) == 0 and ast is not None)
+    return ParserResult(
+        ast_text=ast_text,
+        errors=errors,
+        success=len(errors) == 0 and ast is not None,
+        ast=ast if ast and not parser.errors else None,
+    )
 
 
 def _symbol_table_text(lexer: Lexer) -> str:

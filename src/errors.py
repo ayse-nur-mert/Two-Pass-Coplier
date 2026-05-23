@@ -15,4 +15,9 @@ class CompilerError:
     message: str
 
     def format(self) -> str:
-        return f"[{self.kind.value.upper()}] Satır {self.line}: {self.message}"
+        kind_label = {
+            ErrorKind.LEXICAL: "Lexical Error",
+            ErrorKind.SYNTAX: "Syntax Error",
+            ErrorKind.SEMANTIC: "Semantic Error",
+        }[self.kind]
+        return f"Line {self.line}: {kind_label}: {self.message}"

@@ -16,6 +16,7 @@ DELIMITERS = {";", ",", "(", ")", "{", "}"}
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 INT_RE = re.compile(r"\d+")
 FLOAT_RE = re.compile(r"\d+\.\d+")
+MALFORMED_NUMBER_RE = re.compile(r"\d+(\.\d+)+\.(\d+)?")
 
 
 class Lexer:
@@ -77,7 +78,7 @@ class Lexer:
                     i += 2
                     col += 2
                 else:
-                    self._err(line_no, "Kapatılmamış blok yorumu '/*'")
+                    self._err(line_no, "Unclosed block comment '/*'.")
                 continue
 
             # String
@@ -88,7 +89,7 @@ class Lexer:
                 buf = []
                 while i < n and self.source[i] != '"':
                     if self.source[i] == "\n":
-                        self._err(start_line, "Kapatılmamış string literal")
+                        self._err(start_line, "Unclosed string literal.")
                         break
                     if self.source[i] == "\\" and i + 1 < n:
                         buf.append(self.source[i + 1])
@@ -131,21 +132,32 @@ class Lexer:
                 col += 1
                 continue
 
-            # Float literal (önce float, sonra int)
+            # Numeric literals
             if ch.isdigit():
                 start_line, start_col = line_no, col
                 rest = self.source[i:]
+                bad = MALFORMED_NUMBER_RE.match(rest)
+                if bad:
+                    lex = bad.group(0)
+                    self._err(start_line, "Malformed number.")
+                    i += len(lex)
+                    col += len(lex)
+                    pending_type = None
+                    continue
                 fm = FLOAT_RE.match(rest)
                 if fm:
                     lex = fm.group(0)
-                    # Bozuk: 1.2.3
                     after = rest[len(lex) :]
                     if after.startswith("."):
-                        self._err(line_no, f"Bozuk ondalık sayı: '{lex}.'")
+                        extra = re.match(r"\.\d+", after)
+                        skip = len(lex) + (len(extra.group(0)) if extra else 1)
+                        self._err(start_line, "Malformed number.")
+                        i += skip
+                        col += skip
                     else:
                         self._add(Token(start_line, start_col, lex, TokenCategory.FLOAT_LITERAL))
-                    i += len(lex)
-                    col += len(lex)
+                        i += len(lex)
+                        col += len(lex)
                     pending_type = None
                     continue
                 im = INT_RE.match(rest)
@@ -169,17 +181,15 @@ class Lexer:
                 else:
                     cat = TokenCategory.IDENTIFIER
                     if pending_type:
-                        err = self.symbol_table.declare(lex, pending_type, start_line)
-                        if err:
-                            self._err(start_line, err)
+                        self.symbol_table.declare(lex, pending_type, start_line)
                         pending_type = None
                 self._add(Token(start_line, start_col, lex, cat))
                 i += len(lex)
                 col += len(lex)
                 continue
 
-            # Geçersiz karakter
-            self._err(line_no, f"Geçersiz karakter: '{ch}'")
+            # Invalid character
+            self._err(line_no, f"Invalid character '{ch}'.")
             i += 1
             col += 1
             pending_type = None

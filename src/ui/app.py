@@ -5,6 +5,9 @@ from tkinter import filedialog, messagebox, ttk
 from src.compiler import run_lexer, run_parser
 from src.errors import CompilerError, ErrorKind
 from src.lexer.token import KEYWORDS, Token
+from src.parser.ast import ASTNode
+from src.ui.ast_canvas import NO_AST_MESSAGE, AstGraphView
+from src.ui.export_png import PillowRequiredError, export_ast_png, export_token_stream_png
 from src.ui.theme import COLORS, FONTS, apply_root_theme, configure_ttk_styles
 
 _DEFAULT_SOURCE = """int x;
@@ -208,6 +211,7 @@ class CompilerApp:
         configure_ttk_styles()
 
         self._lexer = None
+        self._ast_root: ASTNode | None = None
         self._lexer_errors: list[CompilerError] = []
         self._parser_errors: list[CompilerError] = []
 
@@ -243,13 +247,13 @@ class CompilerApp:
             headings=("Name", "Type", "Scope", "Memory", "Line"),
             widths=(120, 80, 80, 80, 50),
         )
-        self._tab_ast = self._make_text_tab("AST")
+        self._ast_tab_frame, self._ast_text = self._make_ast_tab()
         self._tab_errors_frame = ttk.Frame(self._notebook)
         self._notebook.add(self._tab_errors_frame, text="Errors")
         self._build_error_panel(self._tab_errors_frame)
 
     def _build_toolbar(self) -> None:
-        bar = tk.Frame(self.root, bg=COLORS["elevated"], height=48)
+        bar = tk.Frame(self.root, bg=COLORS["elevated"], height=52)
         bar.pack(fill=tk.X, padx=12, pady=(12, 8))
         bar.pack_propagate(False)
 
@@ -267,6 +271,19 @@ class CompilerApp:
 
         self._btn_clear = self._toolbar_button(btn_frame, "Clear", self._clear_all, primary=False)
         self._btn_clear.pack(side=tk.LEFT, padx=(12, 0))
+
+        export_frame = tk.Frame(bar, bg=COLORS["elevated"])
+        export_frame.pack(side=tk.LEFT, padx=(16, 0))
+
+        self._btn_export_ast = self._toolbar_button(
+            export_frame, "Export AST Graph", self._export_ast_graph, primary=False
+        )
+        self._btn_export_ast.pack(side=tk.LEFT, padx=4)
+
+        self._btn_export_tokens = self._toolbar_button(
+            export_frame, "Export Token Stream", self._export_token_stream, primary=False
+        )
+        self._btn_export_tokens.pack(side=tk.LEFT, padx=4)
 
         status_frame = tk.Frame(bar, bg=COLORS["elevated"])
         status_frame.pack(side=tk.RIGHT, padx=12)
@@ -363,6 +380,56 @@ class CompilerApp:
         tree.tag_configure("even", background=COLORS["table_zebra"])
         return tree
 
+    def _make_ast_tab(self) -> tuple[ttk.Frame, tk.Text]:
+        frame = ttk.Frame(self._notebook)
+        self._notebook.add(frame, text="AST")
+
+        self._ast_graph = AstGraphView(frame)
+        self._ast_graph.pack(fill=tk.BOTH, expand=True)
+        self._ast_graph.show_message(NO_AST_MESSAGE)
+
+        tk.Frame(frame, bg=COLORS["border"], height=1).pack(fill=tk.X, padx=8, pady=(4, 0))
+
+        tk.Label(
+            frame,
+            text="TEXT VIEW",
+            bg=COLORS["surface"],
+            fg=COLORS["muted"],
+            font=FONTS["heading"],
+        ).pack(anchor=tk.W, padx=10, pady=(6, 2))
+
+        text_row = tk.Frame(frame, bg=COLORS["surface"], height=130)
+        text_row.pack(fill=tk.X, padx=8, pady=(0, 8))
+        text_row.pack_propagate(False)
+
+        yscroll = ttk.Scrollbar(text_row, orient=tk.VERTICAL)
+        yscroll.pack(side=tk.RIGHT, fill=tk.Y)
+
+        txt = tk.Text(
+            text_row,
+            wrap=tk.NONE,
+            height=6,
+            state=tk.DISABLED,
+            borderwidth=0,
+            bg=COLORS["editor_bg"],
+            fg=COLORS["text"],
+            font=FONTS["code_sm"],
+            padx=8,
+            pady=6,
+            yscrollcommand=yscroll.set,
+        )
+        yscroll.configure(command=txt.yview)
+        txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        return frame, txt
+
+    def _update_ast_tab(self, ast: ASTNode | None, ast_text: str) -> None:
+        self._set_text_widget(self._ast_text, ast_text)
+        if ast is not None:
+            self._ast_graph.render(ast)
+        else:
+            self._ast_graph.show_message(NO_AST_MESSAGE)
+
     def _make_text_tab(self, title: str) -> tk.Text:
         frame = ttk.Frame(self._notebook)
         self._notebook.add(frame, text=title)
@@ -387,7 +454,8 @@ class CompilerApp:
         return txt
 
     def _build_error_panel(self, parent: ttk.Frame) -> None:
-        canvas = tk.Canvas(parent, bg=COLORS["surface"], highlightthickness=0, borderwidth=0)
+        self._errors_canvas = tk.Canvas(parent, bg=COLORS["surface"], highlightthickness=0, borderwidth=0)
+        canvas = self._errors_canvas
         scrollbar = ttk.Scrollbar(parent, orient=tk.VERTICAL, command=canvas.yview)
         self._errors_inner = tk.Frame(canvas, bg=COLORS["surface"])
 
@@ -446,7 +514,7 @@ class CompilerApp:
         if not errors:
             empty = tk.Label(
                 self._errors_inner,
-                text="No errors.",
+                text="No errors found.",
                 bg=COLORS["surface"],
                 fg=COLORS["success"],
                 font=FONTS["ui"],
@@ -456,11 +524,33 @@ class CompilerApp:
             )
             empty.pack(fill=tk.X, pady=4)
         else:
-            for err in errors:
-                self._add_error_card(err)
+            groups: list[tuple[str, list[CompilerError]]] = [
+                ("Lexical Errors", [e for e in errors if e.kind == ErrorKind.LEXICAL]),
+                ("Syntax Errors", [e for e in errors if e.kind == ErrorKind.SYNTAX]),
+                ("Semantic Errors", [e for e in errors if e.kind == ErrorKind.SEMANTIC]),
+            ]
+            for title, group in groups:
+                if not group:
+                    continue
+                tk.Label(
+                    self._errors_inner,
+                    text=title,
+                    bg=COLORS["surface"],
+                    fg=COLORS["muted"],
+                    font=FONTS["heading"],
+                    anchor=tk.W,
+                    padx=4,
+                ).pack(fill=tk.X, pady=(8, 4))
+                for err in group:
+                    self._add_error_card(err)
 
         label = "Errors" if not errors else f"Errors ({len(errors)})"
         self._notebook.tab(self._tab_errors_frame, text=label)
+        self._refresh_errors_scroll()
+
+    def _refresh_errors_scroll(self) -> None:
+        self._errors_inner.update_idletasks()
+        self._errors_canvas.configure(scrollregion=self._errors_canvas.bbox("all"))
 
     def _add_error_card(self, err: CompilerError) -> None:
         card = tk.Frame(
@@ -513,16 +603,57 @@ class CompilerApp:
     def _all_errors(self) -> list[CompilerError]:
         return self._lexer_errors + self._parser_errors
 
+    def _export_ast_graph(self) -> None:
+        if self._ast_root is None:
+            messagebox.showwarning("Export AST", NO_AST_MESSAGE)
+            return
+        path = filedialog.asksaveasfilename(
+            title="Export AST Graph",
+            defaultextension=".png",
+            initialfile="ast_graph.png",
+            filetypes=[("PNG image", "*.png")],
+        )
+        if not path:
+            return
+        try:
+            export_ast_png(self._ast_root, path)
+            self._set_status(f"AST exported: {path}")
+        except PillowRequiredError as exc:
+            messagebox.showerror("Export AST", str(exc))
+        except OSError as exc:
+            messagebox.showerror("Export AST", f"Could not save file:\n{exc}")
+
+    def _export_token_stream(self) -> None:
+        if not self._tab_tokens.get_children():
+            messagebox.showwarning("Export Tokens", "Token stream is empty. Run Lexer first.")
+            return
+        path = filedialog.asksaveasfilename(
+            title="Export Token Stream",
+            defaultextension=".png",
+            initialfile="token_stream.png",
+            filetypes=[("PNG image", "*.png")],
+        )
+        if not path:
+            return
+        try:
+            export_token_stream_png(self._tab_tokens, path)
+            self._set_status(f"Tokens exported: {path}")
+        except PillowRequiredError as exc:
+            messagebox.showerror("Export Tokens", str(exc))
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Export Tokens", str(exc))
+
     def _run_lexer(self) -> None:
         source = self._editor.get_source()
         lexer = run_lexer(source)
         self._lexer = lexer
+        self._ast_root = None
         self._lexer_errors = list(lexer.errors)
         self._parser_errors = []
 
         self._fill_tokens(lexer.tokens)
         self._fill_symbols(lexer.symbol_table.rows())
-        self._set_text_widget(self._tab_ast, "Run Parser to build the AST.")
+        self._update_ast_tab(None, "Run Parser to build the AST.")
         self._show_errors(self._lexer_errors)
 
         ok = not self._lexer_errors
@@ -540,29 +671,30 @@ class CompilerApp:
             return
 
         result = run_parser(self._lexer)
+        self._ast_root = result.ast
         self._parser_errors = list(result.errors)
-        self._set_text_widget(self._tab_ast, result.ast_text)
+        self._update_ast_tab(result.ast, result.ast_text)
         self._show_errors(self._all_errors())
 
-        syntax_ok = not self._parser_errors
-        self._set_pass_status(pass2=syntax_ok)
+        self._set_pass_status(pass2=result.success)
         if self._all_errors():
             self._set_status(f"{len(self._all_errors())} error(s) total", ok=False)
             self._notebook.select(self._tab_errors_frame)
         elif result.success:
             self._set_status("Compile successful")
-            self._notebook.select(self._tab_ast)
+            self._notebook.select(self._ast_tab_frame)
         else:
             self._set_status("Parser finished with issues", ok=False)
 
     def _clear_all(self) -> None:
         self._lexer = None
+        self._ast_root = None
         self._lexer_errors = []
         self._parser_errors = []
         self._editor.clear()
         self._clear_tree(self._tab_tokens)
         self._clear_tree(self._tab_symbols)
-        self._set_text_widget(self._tab_ast, "")
+        self._update_ast_tab(None, "")
         self._show_errors([])
         self._set_pass_status(pass1=None, pass2=None)
         self._pass1_dot.configure(fg=COLORS["muted"])
@@ -578,6 +710,7 @@ class CompilerApp:
             with open(path, encoding="utf-8") as f:
                 self._editor.set_source(f.read())
             self._lexer = None
+            self._ast_root = None
             self._lexer_errors = []
             self._parser_errors = []
             self._set_pass_status(pass1=None, pass2=None)

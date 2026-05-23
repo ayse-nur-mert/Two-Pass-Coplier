@@ -1,5 +1,5 @@
 int a;
 a = b + 1;
 int a;
-float x;
-x = "not a number";
+int x;
+x = 3.14;

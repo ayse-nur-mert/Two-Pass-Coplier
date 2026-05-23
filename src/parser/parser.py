@@ -21,17 +21,24 @@ class Parser:
         self.pos = 0
         self.errors: list[CompilerError] = []
         self.ast: Program | None = None
+        self._open_braces: list[int] = []
 
     def parse(self) -> Program | None:
         self.pos = 0
         self.errors.clear()
+        self._open_braces.clear()
         try:
             self.ast = self._program()
             if not self._is_at_end():
                 t = self._peek()
-                self._syntax(t.line, f"Beklenmeyen token: '{t.lexeme}'")
+                self._syntax(t.line, f"Unexpected token '{t.lexeme}'.")
+            while self._open_braces:
+                open_line = self._open_braces.pop()
+                self._syntax(open_line, "Missing closing brace '}'.")
         except _ParseAbort:
-            pass
+            while self._open_braces:
+                open_line = self._open_braces.pop()
+                self._syntax(open_line, "Missing closing brace '}'.")
         return self.ast
 
     # --- Grammar rules ---
@@ -61,46 +68,50 @@ class Parser:
             return self._block()
         if not self._is_at_end():
             t = self._peek()
-            self._syntax(t.line, f"Geçersiz ifade başlangıcı: '{t.lexeme}'")
+            self._syntax(t.line, f"Invalid statement start '{t.lexeme}'.")
             self._sync()
         return None
 
     def _declaration(self, type_name: str) -> Decl | None:
-        line = self._previous().line
-        name_tok = self._consume(TokenCategory.IDENTIFIER, "Bildirimden sonra tanımlayıcı bekleniyor")
+        decl_line = self._previous().line
+        name_tok = self._consume(
+            TokenCategory.IDENTIFIER,
+            "Expected identifier after declaration.",
+            at_line=decl_line,
+        )
         if not name_tok:
             return None
-        if not self._consume_delim(";"):
+        if not self._expect_delim(";", at_line=name_tok.line):
             return None
-        return Decl(type_name, name_tok.lexeme, line)
+        return Decl(type_name, name_tok.lexeme, decl_line)
 
     def _assignment(self) -> Assign | None:
         name_tok = self._advance()
         line = name_tok.line
         if not self._match_op("="):
-            self._syntax(line, "Atamada '=' bekleniyor")
+            self._syntax(line, "Expected '=' in assignment.")
             return None
         expr = self._expression()
         if not expr:
             return None
-        if not self._consume_delim(";"):
+        if not self._expect_delim(";", at_line=line):
             return None
         return Assign(name_tok.lexeme, expr, line)
 
     def _if_statement(self) -> If | None:
         line = self._previous().line
-        if not self._consume_delim("("):
+        if not self._expect_delim("(", at_line=line):
             return None
         cond = self._expression()
         if not cond:
             return None
-        if not self._consume_delim(")"):
+        if not self._expect_delim(")", at_line=line):
             return None
         then_b = self._block()
         if not then_b:
             return None
         if not self._match_keyword("else"):
-            self._syntax(line, "'else' bekleniyor")
+            self._syntax(line, "Expected 'else'.")
             return None
         else_b = self._block()
         if not else_b:
@@ -109,12 +120,12 @@ class Parser:
 
     def _while_statement(self) -> While | None:
         line = self._previous().line
-        if not self._consume_delim("("):
+        if not self._expect_delim("(", at_line=line):
             return None
         cond = self._expression()
         if not cond:
             return None
-        if not self._consume_delim(")"):
+        if not self._expect_delim(")", at_line=line):
             return None
         body = self._block()
         if not body:
@@ -123,33 +134,34 @@ class Parser:
 
     def _print_statement(self) -> Print | None:
         line = self._previous().line
-        if not self._consume_delim("("):
+        if not self._expect_delim("(", at_line=line):
             return None
         if not self._check_category(TokenCategory.STRING_LITERAL):
             t = self._peek()
-            self._syntax(t.line, "print için string literal bekleniyor")
+            self._syntax(t.line, "Expected string literal in print statement.")
             return None
         s = self._advance()
         val = s.lexeme[1:-1] if len(s.lexeme) >= 2 else s.lexeme
-        if not self._consume_delim(")"):
+        if not self._expect_delim(")", at_line=line):
             return None
-        if not self._consume_delim(";"):
+        if not self._expect_delim(";", at_line=line):
             return None
         return Print(val, line)
 
     def _block(self) -> Block | None:
         if self._check_delim("{"):
             self._advance()
+            self._open_braces.append(self._previous().line)
             stmts = []
             while not self._check_delim("}") and not self._is_at_end():
                 st = self._statement()
                 if st:
                     stmts.append(st)
-            if not self._consume_delim("}"):
-                t = self._peek()
-                self._syntax(t.line, "Blok kapatılmadı, '}' bekleniyor")
-                return None
-            return Block(stmts)
+            if self._match_delim("}"):
+                if self._open_braces:
+                    self._open_braces.pop()
+                return Block(stmts)
+            return None
         # Tek ifadeyi blok gibi sar
         st = self._statement()
         if st:
@@ -256,14 +268,15 @@ class Parser:
             t = self._previous()
             return Var(t.lexeme, t.line)
         if self._match_delim("("):
+            paren_line = self._previous().line
             expr = self._expression()
-            if not self._consume_delim(")"):
-                t = self._peek()
-                self._syntax(t.line, "Parantez kapatılmadı, ')' bekleniyor")
+            self._expect_delim(")", at_line=paren_line)
             return expr
-        if not self._is_at_end():
+        if self._is_at_end():
+            self._syntax(self._last_line(), "Unexpected end of input.")
+        else:
             t = self._peek()
-            self._syntax(t.line, f"İfade bekleniyor, bulunan: '{t.lexeme}'")
+            self._syntax(t.line, f"Expected expression, found '{t.lexeme}'.")
         return None
 
     # --- Token helpers ---
@@ -316,22 +329,56 @@ class Parser:
                 return True
         return False
 
-    def _consume(self, cat: TokenCategory, msg: str) -> Token | None:
+    def _last_line(self) -> int:
+        if self.pos > 0:
+            return self.tokens[self.pos - 1].line
+        if self.tokens:
+            return self.tokens[-1].line
+        return 1
+
+    def _consume(self, cat: TokenCategory, msg: str, *, at_line: int | None = None) -> Token | None:
         if self._check_category(cat):
             return self._advance()
-        if not self._is_at_end():
-            self._syntax(self._peek().line, msg)
+        line = at_line if at_line is not None else (self._peek().line if not self._is_at_end() else self._last_line())
+        if self._is_at_end():
+            self._syntax(line, "Unexpected end of input.")
+        else:
+            self._syntax(line, msg)
         return None
 
-    def _consume_delim(self, d: str) -> bool:
+    def _expect_delim(self, d: str, *, at_line: int | None = None) -> bool:
         if self._match_delim(d):
+            if d == "}" and self._open_braces:
+                self._open_braces.pop()
             return True
-        if not self._is_at_end():
-            self._syntax(self._peek().line, f"'{d}' bekleniyor")
+
+        line = at_line if at_line is not None else (self._peek().line if not self._is_at_end() else self._last_line())
+        if self._is_at_end():
+            if d == ";":
+                self._syntax(line, "Missing semicolon ';'.")
+            elif d == ")":
+                self._syntax(line, "Missing closing parenthesis ')'.")
+            elif d == "}":
+                return False
+            else:
+                self._syntax(line, "Unexpected end of input.")
+            return False
+
+        if d == ";":
+            self._syntax(line, "Missing semicolon ';'.")
+        elif d == ")":
+            self._syntax(line, "Missing closing parenthesis ')'.")
+        elif d == "}":
+            self._syntax(line, "Missing closing brace '}'.")
+        elif d == "(":
+            self._syntax(line, "Missing opening parenthesis '('.")
+        else:
+            self._syntax(line, f"Expected '{d}'.")
         return False
 
     def _syntax(self, line: int, msg: str) -> None:
-        self.errors.append(CompilerError(ErrorKind.SYNTAX, line, msg))
+        if not self.errors or self.errors[-1].line != line or self.errors[-1].message != msg:
+            self.errors.append(CompilerError(ErrorKind.SYNTAX, line, msg))
 
     def _sync(self) -> None:
         while not self._is_at_end():
