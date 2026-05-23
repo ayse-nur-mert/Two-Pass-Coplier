@@ -1,6 +1,6 @@
 # Aşama 2 — BNF Gramer
 
-Tam gramer `grammar/grammar.bnf` dosyasında tanımlıdır. Rapor için aynı içeriği `docs/PROJECT_REPORT.md` bölüm 3'e kopyalayın.
+Tam gramer `grammar/grammar.bnf` dosyasında tanımlıdır.
 
 ## Parser stratejisi
 
